@@ -1,7 +1,7 @@
 // Núcleo central animado (canvas 2D).
 //
-// Estados: idle (pulso lento), listening (onda suave), thinking (anéis âmbar
-// girando rápido) e speaking (onda e brilho que reagem à fala).
+// Estados: idle (pulso lento), listening (onda suave), thinking (anéis em ciano
+// claro girando rápido) e speaking (onda e brilho que reagem à fala).
 //
 // O desenho segue a linguagem visual de interfaces de assistente em HUD
 // (anéis concêntricos, varredura de radar, anel de barras como visualizador de voz),
@@ -9,10 +9,10 @@
 // Os parâmetros visuais de cada estado são interpolados suavemente, então a
 // troca de estado nunca "pula".
 //
-// Sobre "reagir ao áudio": a speechSynthesis do navegador não expõe as amostras
-// de áudio. Usamos os eventos de fronteira de palavra (pulse()) somados a uma
-// modulação sintética, que dá o mesmo efeito visual mesmo nas vozes que não
-// emitem esses eventos.
+// Sobre "reagir ao áudio": com a voz local (Piper), o volume real vem de um
+// AnalyserNode (audioLevel()). A speechSynthesis do navegador não expõe as
+// amostras de áudio; com ela, usamos os eventos de fronteira de palavra (pulse())
+// somados a uma modulação sintética.
 
 // bars: energia do anel de barras; sweep: intensidade da varredura de radar
 const PRESETS = {
@@ -24,7 +24,8 @@ const PRESETS = {
 const BARS = 72;
 
 const CYAN = [76, 214, 255];
-const AMBER = [255, 181, 71];
+// "Pensando" usa um ciano claro: na interface, o âmbar fica só para alertas
+const ACCENT = [166, 236, 255];
 const TAU = Math.PI * 2;
 
 const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
@@ -41,7 +42,13 @@ export function createCore(canvas) {
   let angle = 0;
   let phase = 0;
   let level = 0; // energia da fala, 0..1
+  let external = 0; // volume real do áudio (voz local), 0..1
+  let externalAt = -Infinity;
   let t = 0;
+  let hover = 0; // 0..1, suavizado: mouse sobre o núcleo
+  let hoverTarget = 0;
+  const waves = []; // ondas de choque (ping), em segundos desde o início
+  const WAVE_S = 1.1;
   let last = performance.now();
   let raf = 0;
 
@@ -72,13 +79,17 @@ export function createCore(canvas) {
     const target = PRESETS[state];
     const k = 1 - Math.exp(-dt * 4);
     for (const key in target) p[key] += (target[key] - p[key]) * k;
+    hover += (hoverTarget - hover) * (1 - Math.exp(-dt * 6));
+    while (waves.length && t - waves[0] > WAVE_S) waves.shift();
 
-    angle += p.spin * dt;
+    angle += p.spin * (1 + hover * 0.9) * dt;
     phase += p.pulseHz * dt * TAU;
 
     if (state === 'speaking') {
-      const synthetic = 0.22 + 0.22 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.1));
-      level = Math.max(level * Math.exp(-dt * 5), synthetic);
+      // Com áudio real recente, ele manda; senão, a modulação sintética
+      const real = now - externalAt < 250;
+      const source = real ? external : 0.22 + 0.22 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.1));
+      level = Math.max(level * Math.exp(-dt * (real ? 10 : 5)), source);
     } else {
       level *= Math.exp(-dt * 4);
     }
@@ -91,7 +102,7 @@ export function createCore(canvas) {
     const R = Math.min(width, height) * 0.46;
     if (R <= 0) return;
 
-    const color = mix(CYAN, AMBER, p.warm);
+    const color = mix(CYAN, ACCENT, p.warm);
     const pulse = 1 + Math.sin(phase) * p.pulseAmp;
 
     ctx.clearRect(0, 0, width, height);
@@ -101,7 +112,7 @@ export function createCore(canvas) {
 
     // Halo
     const halo = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
-    halo.addColorStop(0, rgba(color, 0.2 * p.glow));
+    halo.addColorStop(0, rgba(color, 0.2 * (p.glow + hover * 0.35)));
     halo.addColorStop(1, rgba(color, 0));
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -199,7 +210,7 @@ export function createCore(canvas) {
       const e = Math.min(1, p.bars * (0.3 + 0.7 * n) + level * n * 0.9 + p.warm * chase * 0.9);
       const r1 = R * 0.745;
       const r2 = r1 + R * (0.008 + 0.06 * e);
-      ctx.strokeStyle = rgba(mix(color, AMBER, chase * p.warm), 0.22 + 0.6 * e);
+      ctx.strokeStyle = rgba(mix(color, ACCENT, chase * p.warm), 0.22 + 0.6 * e);
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
       ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
@@ -213,7 +224,7 @@ export function createCore(canvas) {
       ctx.rotate(angle * 2.2);
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
-      ctx.strokeStyle = rgba(AMBER, 0.85 * p.warm);
+      ctx.strokeStyle = rgba(ACCENT, 0.85 * p.warm);
       for (let i = 0; i < 4; i++) {
         const a0 = (i * Math.PI) / 2;
         ctx.beginPath();
@@ -263,10 +274,25 @@ export function createCore(canvas) {
     ctx.fill();
 
     ctx.lineWidth = 1;
-    ctx.strokeStyle = rgba(color, 0.6);
+    ctx.strokeStyle = rgba(color, 0.6 + hover * 0.3);
     ctx.beginPath();
-    ctx.arc(0, 0, R * 0.34 * pulse, 0, TAU);
+    ctx.arc(0, 0, R * 0.34 * pulse * (1 + hover * 0.04), 0, TAU);
     ctx.stroke();
+
+    // Ondas de choque (clique no núcleo, início da fala): anéis que se expandem e somem
+    for (const born of waves) {
+      const k = Math.min(1, (t - born) / WAVE_S);
+      const e = 1 - (1 - k) ** 3;
+      ctx.lineWidth = 2.2 * (1 - k) + 0.4;
+      ctx.strokeStyle = rgba(color, 0.75 * (1 - k));
+      ctx.beginPath();
+      ctx.arc(0, 0, R * (0.32 + 0.72 * e), 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(CYAN, 0.3 * (1 - k));
+      ctx.beginPath();
+      ctx.arc(0, 0, R * (0.3 + 0.55 * e), 0, TAU);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -312,6 +338,20 @@ export function createCore(canvas) {
     /** Pico de energia (ex.: a cada palavra falada). */
     pulse(strength = 0.5) {
       level = Math.min(1, level + strength);
+    },
+    /** Mouse sobre o núcleo: gira mais rápido e brilha mais. */
+    setHover(on) {
+      hoverTarget = on ? 1 : 0;
+    },
+    /** Onda de choque que sai do centro (ex.: clique no núcleo). */
+    ping() {
+      if (raf) waves.push(t);
+      level = Math.min(1, level + 0.35);
+    },
+    /** Volume real do áudio falado (0..1), medido pela Web Audio API. */
+    audioLevel(value) {
+      external = Math.max(0, Math.min(1, value));
+      externalAt = performance.now();
     },
   };
 }

@@ -340,6 +340,16 @@ class ActionResult(BaseModel):
     action: Literal["google_reconnect"] | None = None
 
 
+class TtsRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+    rate: float = Field(default=1.0, ge=0.5, le=2.0)
+
+
+class TtsStatus(BaseModel):
+    available: bool
+    label: str | None = None
+
+
 class ChatResponse(BaseModel):
     reply: str
     # "rules": palavras-chave, quando a IA não está configurada ou falhou

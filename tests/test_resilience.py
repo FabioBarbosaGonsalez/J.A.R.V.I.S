@@ -167,12 +167,47 @@ def test_busy_port_from_another_program(monkeypatch, capsys, busy_port):
 def test_assistant_already_running_just_opens_it(monkeypatch, busy_port):
     opened = []
     monkeypatch.setattr(launcher, "get_settings", lambda: make_settings(port=busy_port))
-    monkeypatch.setattr(launcher, "assistant_running", lambda port: True)
+    monkeypatch.setattr(launcher, "running_version", lambda port: launcher.__version__)
     monkeypatch.setattr(launcher.webbrowser, "open", opened.append)
     monkeypatch.setattr(launcher.uvicorn, "run", boom)
 
     assert launcher.main(["--open"]) == 0
     assert opened == [f"http://{HOST}:{busy_port}"]
+
+
+def test_outdated_server_is_replaced(monkeypatch, capsys, busy_port):
+    """Aberto antes de uma atualização: fecha a versão anterior e sobe a atual."""
+    stopped, started = [], []
+    monkeypatch.setattr(launcher, "get_settings", lambda: make_settings(port=busy_port))
+    monkeypatch.setattr(launcher, "running_version", lambda port: "0.0.1")
+    monkeypatch.setattr(launcher, "stop_server", lambda port: stopped.append(port) or True)
+    monkeypatch.setattr(launcher, "setup_logging", lambda settings: None)
+    monkeypatch.setattr(launcher.uvicorn, "run", lambda *a, **kw: started.append(kw["port"]))
+
+    assert launcher.main([]) == 0
+    assert stopped == [busy_port] and started == [busy_port]
+    assert "versão anterior (0.0.1)" in capsys.readouterr().out
+
+
+def test_outdated_server_that_cannot_be_closed(monkeypatch, capsys, busy_port):
+    monkeypatch.setattr(launcher, "get_settings", lambda: make_settings(port=busy_port))
+    monkeypatch.setattr(launcher, "running_version", lambda port: "0.0.1")
+    monkeypatch.setattr(launcher, "stop_server", lambda port: False)
+    monkeypatch.setattr(launcher.uvicorn, "run", boom)
+
+    assert launcher.main([]) == 1
+    assert "PararServidor" in capsys.readouterr().err
+
+
+def test_listening_pid_reads_netstat(monkeypatch):
+    netstat = "\n".join([
+        "  TCP    127.0.0.1:8000         0.0.0.0:0              LISTENING       4160",
+        "  TCP    127.0.0.1:8000         127.0.0.1:50000        ESTABLISHED     4160",
+        "  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1200",
+    ])
+    monkeypatch.setattr(launcher.subprocess, "run", lambda *a, **kw: type("R", (), {"stdout": netstat})())
+    assert launcher.listening_pid(8000) == 4160
+    assert launcher.listening_pid(9999) is None
 
 
 def test_open_when_ready_waits_for_the_server(monkeypatch, busy_port):

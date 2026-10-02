@@ -88,8 +88,12 @@ if ($Testar) {
     if (-not (Test-Path -LiteralPath $modelo)) { Parar-ComErro 'Modelo de voz não encontrado. Rode: .\escuta.ps1 -Instalar' }
     # Libera o microfone da escuta em segundo plano enquanto testa
     $parados = Stop-Escuta
-    & $python -m app.wake --teste
-    if ($parados -gt 0) { Start-Escuta }
+    try {
+        & $python -m app.wake --teste
+    } finally {
+        # Roda mesmo saindo com Ctrl+C: a escuta volta a ouvir sozinha
+        if ($parados -gt 0 -or (Test-Path -LiteralPath $atalho)) { Start-Escuta }
+    }
     exit 0
 }
 
