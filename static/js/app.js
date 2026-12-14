@@ -5,7 +5,7 @@ import { AI_TIMEOUT_MS, getJSON, postJSON } from './api.js';
 import { startBoot } from './boot.js';
 import { createCore } from './core.js';
 import { h } from './dom.js';
-import { revealTitles, startFx } from './fx.js';
+import { startFx } from './fx.js';
 import { connectGoogle } from './google.js';
 import { loadAll, loadPanel, panelData, refreshGooglePanels, repaintTimeSensitive } from './panels.js';
 import { openPrivate, privateOpen } from './private.js';
@@ -361,7 +361,6 @@ async function init() {
 
   // A saudação da conversa começa quando a abertura sai da frente
   boot.done.then(() => {
-    revealTitles();
     ui.core.ping(); // o núcleo "liga"
     const hint = voice.canListen ? 'Pergunte algo ou segure Espaço para falar.' : 'Pergunte algo pelo campo de texto.';
     const toYou = address ? `, ${address}` : '';
