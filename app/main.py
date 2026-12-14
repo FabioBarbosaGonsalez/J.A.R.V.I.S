@@ -11,7 +11,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import __version__, actions, private, sources
+from app import __version__, actions, private, sources, tts
 from app.config import STATIC_DIR, Settings, get_settings, secret
 from app.connectors.gcalendar import EventNotSent
 from app.connectors.google_auth import GoogleNotReady
@@ -35,6 +35,8 @@ from app.models import (
     Portfolio,
     PrivateStatus,
     StatusResponse,
+    TtsRequest,
+    TtsStatus,
     UnlockRequest,
 )
 
@@ -371,3 +373,23 @@ def post_chat(body: ChatRequest, settings: SettingsDep):
             notice = "A IA falhou ao responder. Respondi com as regras básicas."
     reply = rule_reply(body.message, sources.snapshot(settings), now, settings.assistant_name, settings.user_name)
     return ChatResponse(reply=reply, generator="rules", notice=notice)
+
+
+# --- Voz local (Piper, opcional) ---------------------------------------------------
+
+@app.get("/api/tts/status", response_model=TtsStatus)
+def tts_status():
+    """A voz local está instalada? Se estiver, já começa a aquecer (a primeira fala leva segundos)."""
+    if not tts.installed():
+        return TtsStatus(available=False)
+    tts.warm_up()
+    return TtsStatus(available=True, label=tts.VOICE_LABEL)
+
+
+@app.post("/api/tts")
+def tts_speak(body: TtsRequest):
+    """Texto falado em WAV, gerado no próprio computador."""
+    if not tts.installed():
+        return JSONResponse({"detail": "Voz local não instalada."}, status_code=404)
+    audio = tts.synthesize(body.text, body.rate)
+    return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})

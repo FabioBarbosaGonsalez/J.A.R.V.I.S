@@ -2,7 +2,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import actions, sources
+from app import actions, sources, tts
 from app.cache import Cache
 from app.config import Settings, get_settings
 from app.connectors.google_auth import GoogleAuth
@@ -37,6 +37,8 @@ def isolated_sources(tmp_path, monkeypatch):
     chat.memory.clear()
     # Ações: nenhuma proposta sobra de outro teste, e nada é gravado nos seus arquivos
     actions.store.clear()
+    # Nenhum teste carrega o modelo de voz de verdade
+    monkeypatch.setattr(tts, "warm_up", lambda: None)
     monkeypatch.setattr(actions, "HISTORY_FILE", tmp_path / "historico.jsonl")
     monkeypatch.setattr(sources, "PORTFOLIO_FILE", tmp_path / "carteira.csv")
 

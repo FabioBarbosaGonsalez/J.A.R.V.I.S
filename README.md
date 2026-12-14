@@ -4,7 +4,7 @@ Assistente pessoal que roda **localmente no Windows** e reúne num painel único
 
 > Projeto pessoal de fã, sem afiliação com Marvel ou Disney. O visual é inspirado na ideia de um assistente em HUD, mas tudo foi criado do zero em CSS, SVG e canvas: nenhum logo, imagem, som ou voz de filme é usado.
 
-> **Status: Fase 5 de 6.** O assistente está completo: painéis com dados reais, IA com ferramentas, ações com confirmação, tratamento de erros, inicialização com um clique e abertura por voz ("Olá, Jarvis"). Falta só a Fase 6, de extras visuais e de voz.
+> **Status: as 6 fases estão prontas.** Painéis com dados reais, IA com ferramentas, ações com confirmação, tratamento de erros, inicialização com um clique, abertura por voz ("Olá, Jarvis"), animação de abertura, seletor de voz com voz local offline e uma interface fluida e minimalista.
 
 <!-- Espaço reservado: adicione aqui um print ou GIF do painel -->
 <!-- ![Painel HUD](docs/painel.png) -->
@@ -16,6 +16,7 @@ Assistente pessoal que roda **localmente no Windows** e reúne num painel único
 - [Instalação manual](#instalação-manual)
 - [Usando o painel](#usando-o-painel)
 - [Abrir por voz: "Olá, Jarvis"](#abrir-por-voz-olá-jarvis)
+- [Voz do assistente](#voz-do-assistente)
 - [Configuração (`.env`)](#configuração-env)
 - [Conectando suas fontes](#conectando-suas-fontes): [Canvas](#canvas-faculdade), [Google](#google-gmail-e-agenda), [Mercado](#mercado-dólar-e-cotações-da-carteira), [Minha carteira](#aba-privada-minha-carteira), [IA](#ia-google-gemini), [Ações pelo chat](#criar-compromissos-e-inserir-ativos-pelo-chat)
 - [Solução de problemas](#solução-de-problemas)
@@ -52,7 +53,7 @@ Para usar os seus dados, siga [Conectando suas fontes](#conectando-suas-fontes) 
 | 3 | Gmail e Google Calendar (OAuth) | ✅ pronta |
 | 4 | Cérebro: IA com ferramentas, briefing do dia e chat; criar eventos e inserir ativos com confirmação | ✅ pronta |
 | 5 | Acabamento: tratamento de erros, logs sem segredos, testes, README final e `iniciar.ps1` | ✅ pronta |
-| 6 | Extras: animação de abertura na borda da tela, seletor de voz (Piper TTS opcional) e, por último, interface mais fluida, futurista e minimalista | ⏳ |
+| 6 | Extras: animação de abertura na borda da tela, seletor de voz (com voz local Piper TTS) e interface mais fluida, futurista e minimalista | ✅ pronta |
 
 ## Instalação manual
 
@@ -81,10 +82,12 @@ Ao iniciar, o terminal lista o que ainda falta configurar (por exemplo, "defina 
 
 ## Usando o painel
 
-- **Falar:** segure **Espaço** e fale; solte para enviar. Funciona também com o cursor no campo de mensagem, desde que ele esteja vazio; com texto no campo, o Espaço digita normalmente. Ou clique no microfone (ele para sozinho quando você fica em silêncio).
+- **Falar:** segure **Espaço** e fale; solte para enviar. Clicar no núcleo também liga o microfone. Funciona também com o cursor no campo de mensagem, desde que ele esteja vazio; com texto no campo, o Espaço digita normalmente. Ou clique no microfone (ele para sozinho quando você fica em silêncio).
 - **Interromper:** **Esc** para de ouvir e de falar.
-- **Voz das respostas:** o botão de alto-falante ao lado do campo liga e desliga a fala.
+- **Abertura:** ao abrir o painel, uma linha ciano percorre a borda da tela enquanto os sistemas carregam, e no centro aparece "Olá, (seu nome)! Sou J.A.R.V.I.S, seu assistente pessoal". A linha acompanha o carregamento real e dura de 4 a 6 segundos. Clique ou aperte qualquer tecla para pular. O nome vem de `USER_NAME` e `ASSISTANT_NAME`.
+- **Voz das respostas:** o botão de alto-falante ao lado do campo liga e desliga a fala. O botão ao lado dele abre o [seletor de voz](#voz-do-assistente).
 - **Briefing em voz alta:** o botão de alto-falante no painel do briefing.
+- **Botões secundários:** os botões de cada painel (atualizar, ler em voz alta, carteira) ficam discretos e se acendem quando o mouse passa pelo painel. Pelo teclado (Tab), eles aparecem normalmente.
 - **Sistemas:** o indicador no topo mostra quantas fontes (agenda, e-mails, faculdade e mercado) estão online. Passe o mouse para ver o estado de cada uma.
 - **Atualizar:** cada painel tem seu botão ↻, e o botão "Atualizar" no topo recarrega todos, buscando dados novos. A atualização automática roda a cada `REFRESH_SECONDS` (padrão: 5 minutos) e aproveita o cache. As cotações respeitam sempre o cache de 30 minutos, por causa do limite do plano gratuito.
 - **Avisos nos painéis:** a faixa âmbar no topo de um painel explica algo sobre os dados, por exemplo "usando o feed do calendário" ou "mostrando cotações de 14:30". "dados de 14:30" no cabeçalho do painel indica que os dados vieram do cache.
@@ -133,6 +136,28 @@ Isso prepara o ambiente, baixa o modelo de voz em português (31 MB, uma vez só
 - **Precisão:** com áudios sintetizados, reconheceu 14 de 14 "Olá, Jarvis" (sem pausa, com pausas de até 1,2 s e com ruído moderado) e não ativou em nenhuma de 31 frases parecidas. Com ruído forte (TV alta, muita gente falando), o reconhecimento cai. A sua voz real pode se sair diferente: confira com `-Testar` e ajuste `WAKE_MIN_CONFIDENCE` no `.env` (mais baixo reconhece mais fácil; mais alto dispara menos por engano).
 - **O painel abre no navegador padrão.** A voz do painel funciona no Chrome e no Edge. Os navegadores só deixam a página falar depois de um clique, então a primeira resposta falada vem depois que você interagir.
 - O registro da escuta fica em `data/logs/escuta.log`, e o do servidor aberto por ela, em `data/logs/servidor.log`, ambos fora do Git.
+
+## Voz do assistente
+
+O botão de ajustes ao lado do alto-falante abre o **seletor de voz**: escolha a voz, a velocidade e o tom, e clique em **Testar**. A escolha fica salva neste navegador.
+
+- **Automática** (padrão): usa a voz local, se estiver instalada; senão, uma voz masculina em português do navegador (Antonio, do Edge, ou Daniel, do Windows).
+- **Vozes do Windows:** geradas no próprio computador.
+- **Vozes "online"** (ex.: as "Natural" do Edge): soam mais naturais, mas o texto falado é enviado ao serviço da Microsoft ou do Google.
+
+### Voz local e offline (opcional)
+
+Com o [Piper TTS](https://github.com/OHF-Voice/piper1-gpl), o texto vira fala no seu computador, com a voz masculina e calma "Faber", em português do Brasil. Nada é enviado a nenhum serviço, e o núcleo do painel passa a reagir ao som de verdade.
+
+```powershell
+.\voz.ps1 -Instalar
+```
+
+Isso instala o Piper e baixa a voz (cerca de 60 MB, uma vez só). Reinicie o servidor: a voz aparece no seletor como "Faber (voz local, offline)" e vira a automática. As vozes do navegador continuam como plano B, por exemplo se o servidor for reiniciado no meio de uma fala. Outros comandos: `.\voz.ps1 -Status` e `.\voz.ps1 -Remover`.
+
+O Piper tem licença GPL-3.0 e fica como dependência opcional, instalada à parte (`requirements-voz.txt`), fora do código do projeto. A voz "Faber" vem do repositório [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), onde cada voz tem o seu cartão com a origem e a licença.
+
+A voz local não tem ajuste de tom; a velocidade funciona normalmente. A primeira fala depois de iniciar o servidor é preparada em segundo plano assim que o painel abre, para não haver espera.
 
 ## Configuração (`.env`)
 
@@ -353,6 +378,8 @@ Por texto ou voz, peça algo como "marque estudo de Cálculo amanhã às 19h" ou
 | "Olá, Jarvis" não abre nada | Rode `.\escuta.ps1 -Status` e `.\escuta.ps1 -Testar`. Confira se o Windows permite que aplicativos da área de trabalho usem o microfone (**Configurações → Privacidade e segurança → Microfone**). Se o teste mostra "quase" com o jarbas abaixo do limite, diminua `WAKE_MIN_CONFIDENCE` (ex.: 0.5). |
 | O painel abre sozinho por engano | Aumente `WAKE_MIN_CONFIDENCE` no `.env` (ex.: 0.8) e rode `.\escuta.ps1 -Parar` e `-Iniciar`. Para desligar de vez, `.\escuta.ps1 -Remover`. |
 | Quero fechar o servidor que a escuta abriu | `.\escuta.ps1 -PararServidor`. |
+| A voz local não aparece no seletor | Rode `.\voz.ps1 -Status`. Se estiver pronta, reinicie o servidor e recarregue a página. |
+| O assistente não fala com a voz local | Os navegadores só tocam áudio depois de uma interação na página: clique em qualquer lugar ou fale uma vez. |
 | "O Canvas recusou o token" | O token expirou ou foi bloqueado. Gere um novo no Canvas ou use o feed do calendário como plano B. |
 
 ## Testes
@@ -380,13 +407,16 @@ jarvis/
 │   ├── private.py         # chave e sessões da aba "Minha carteira"
 │   ├── actions.py         # propostas de ação: expiram, valem uma vez e só gravam com o clique em Confirmar
 │   ├── wake.py            # "Olá, Jarvis": escuta local em segundo plano que abre o painel
+│   ├── tts.py             # voz local e offline (Piper), opcional
 │   ├── connectors/        # canvas, gmail, gcalendar, google_auth, brapi, fx, investments, portfolio_write, http, demo
 │   └── llm/               # provider.py (camada do Gemini), tools.py (ferramentas), chat.py e briefing.py
-├── static/                # index.html, css/hud.css, js/ (módulos ES, sem framework)
+├── static/                # index.html, css/hud.css, js/ (módulos ES, sem framework: boot, fx, voice, voicepanel...)
 ├── data/                  # carteira.example.csv (a sua carteira, backups, cache e histórico ficam fora do Git)
 ├── tests/
 ├── iniciar.ps1            # prepara o ambiente e abre o painel
 ├── escuta.ps1             # instala, testa e controla a escuta do "Olá, Jarvis"
+├── voz.ps1                # instala a voz local (Piper)
+├── requirements-voz.txt   # dependência opcional da voz local
 ├── .env.example
 └── requirements.txt
 ```
@@ -406,7 +436,7 @@ jarvis/
 - O login do Google acontece no seu navegador, direto com o Google; o painel nunca vê a sua senha. O acesso salvo (`token.json`) fica fora do Git e pode ser revogado apagando o arquivo.
 - O cache (`data/cache.sqlite3`) guarda só o que aparece nos painéis e fica fora do Git.
 - **IA:** só é chamada com `GEMINI_API_KEY` configurada. As ferramentas enviam ao Gemini um resumo mínimo dos dados, e a carteira vai só em percentuais (veja [IA (Google Gemini)](#ia-google-gemini)). As instruções do modelo mandam ignorar comandos escritos em assuntos de e-mail ou títulos de eventos. Mesmo que um e-mail tente manipular a IA, ela só consegue ler e propor: nada é gravado sem o seu clique. A conversa fica só na memória do servidor e some ao reiniciar.
-- **Voz:** no Chrome e no Edge, o reconhecimento de fala do painel envia o áudio ao serviço online do próprio navegador (Google ou Microsoft). A síntese de fala usa as vozes do Windows ou do navegador.
+- **Voz:** no Chrome e no Edge, o reconhecimento de fala do painel envia o áudio ao serviço online do próprio navegador (Google ou Microsoft). Para falar, a voz local (Piper) e as vozes do Windows geram o áudio no computador; as vozes marcadas "online" no seletor enviam o texto ao serviço do navegador.
 - **"Olá, Jarvis":** a escuta em segundo plano reconhece a frase no próprio computador, sem internet, e não grava áudio. Ela só abre o painel: nada é lido, enviado ou gravado por comando de voz, e a aba "Minha carteira" continua exigindo a chave. Só uma escuta roda por vez, e ela só funciona com o Windows desbloqueado.
 
 ## Decisões técnicas
@@ -422,4 +452,7 @@ jarvis/
 - **Cache com reserva:** cada fonte guarda a última resposta boa. Se a API cair, o painel mostra os dados antigos com um aviso, em vez de um erro.
 - **Uma busca por vez:** um lock por conector evita que o painel e o briefing, pedindo os mesmos dados ao mesmo tempo, gastem duas requisições.
 - **Tom e visual inspirados, não copiados:** o assistente fala como um mordomo educado e direto, com frases próprias. O núcleo usa a linguagem visual de HUD (anéis concêntricos, varredura de radar, anel de barras como visualizador de voz), desenhada em canvas. A voz preferida é uma voz masculina gratuita já disponível no Edge ou no Windows; nenhuma voz real é imitada.
-- **"Reagir ao áudio":** a `speechSynthesis` não expõe o áudio gerado. O núcleo reage aos eventos de palavra da fala, somados a uma modulação sintética para as vozes que não emitem esses eventos.
+- **"Reagir ao áudio":** com a voz local, o áudio toca pela Web Audio API e um `AnalyserNode` mede o volume a cada quadro: o núcleo reage ao som de verdade. A `speechSynthesis` do navegador não expõe o áudio gerado; com ela, o núcleo reage aos eventos de palavra da fala, somados a uma modulação sintética.
+- **Voz local em pedaços:** a resposta é falada frase por frase. Enquanto uma frase toca, a próxima já está sendo gerada, então a fala começa rápido mesmo em respostas longas.
+- **Abertura que nunca prende a tela:** a linha acompanha o carregamento real, mas tem tempo máximo de 6 s (um painel lento continua carregando no lugar dele). Um script mínimo no `<head>` evita o "piscar" do painel antes da abertura, e, se o JavaScript falhar, uma animação só de CSS revela o painel sozinha.
+- **Interface fluida e minimalista:** ciano como cor principal, âmbar só para alertas (prazo urgente, avisos, erros), verde e vermelho só para alta e queda de preço. As animações usam `transform` e `opacity`; o conteúdo só anima quando os dados mudam, não a cada redesenho. Os efeitos interativos (brilho de fundo, foco de luz nos painéis, mira que trava no item sob o cursor, inclinação do núcleo e títulos que se decodificam) são agrupados num quadro de animação por movimento e ficam desligados em telas de toque e com "reduzir movimento", que transforma tudo em transições simples.

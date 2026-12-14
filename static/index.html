@@ -8,8 +8,11 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 4l14 8v16l-14 8-14-8V12z' fill='none' stroke='%234cd6ff' stroke-width='3'/%3E%3Ccircle cx='20' cy='20' r='6' fill='%234cd6ff'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Orbitron:wght@500;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Orbitron:wght@500;700&display=swap">
   <link rel="stylesheet" href="/static/css/hud.css">
+  <!-- Liga a abertura antes do primeiro desenho (sem "piscar" o painel). Se o JS
+       falhar depois disso, o CSS revela o painel sozinho em alguns segundos. -->
+  <script>document.documentElement.classList.add('js-boot');</script>
   <script type="module" src="/static/js/app.js"></script>
 </head>
 <body data-state="idle">
@@ -26,8 +29,28 @@
       <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     </defs>
   </svg>
+
+  <!-- Abertura: linha na borda, saudação e inicialização dos sistemas (boot.js) -->
+  <div class="boot" id="boot" aria-hidden="true" hidden>
+    <svg class="boot-frame" preserveAspectRatio="none">
+      <path class="boot-line" data-side="1" pathLength="1"/>
+      <path class="boot-line" data-side="-1" pathLength="1"/>
+    </svg>
+    <div class="boot-center">
+      <svg class="boot-rings" viewBox="0 0 200 200">
+        <circle class="boot-ring boot-ring-1" cx="100" cy="100" r="92" pathLength="1"/>
+        <circle class="boot-ring boot-ring-2" cx="100" cy="100" r="74" pathLength="1"/>
+        <circle class="boot-ring boot-ring-3" cx="100" cy="100" r="56" pathLength="1"/>
+        <circle class="boot-orb" cx="100" cy="100" r="16"/>
+      </svg>
+      <p class="boot-greeting"></p>
+      <ul class="boot-systems"></ul>
+      <p class="boot-skip">Clique ou aperte qualquer tecla para pular</p>
+    </div>
+  </div>
 
   <div class="hud">
     <header class="hud-header">
@@ -120,7 +143,37 @@
         <button class="icon-btn icon-btn-lg" id="voice-toggle" type="button" aria-pressed="true" aria-label="Respostas faladas: ligadas">
           <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
         </button>
+        <button class="icon-btn icon-btn-lg" id="voice-settings" type="button" popovertarget="voice-panel" aria-label="Escolher a voz" title="Voz">
+          <svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>
+        </button>
       </form>
+
+      <!-- Seletor de voz (voicepanel.js). Fecha ao clicar fora ou com Esc. -->
+      <div class="voice-panel" id="voice-panel" popover role="dialog" aria-labelledby="h-voice">
+        <div class="voice-panel-head">
+          <h2 class="panel-title" id="h-voice">Voz</h2>
+          <button class="icon-btn" type="button" popovertarget="voice-panel" popovertargetaction="hide" aria-label="Fechar">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+        <label class="field">
+          <span class="label">Voz</span>
+          <select id="voice-select"></select>
+        </label>
+        <label class="field">
+          <span class="label">Velocidade <output id="voice-rate-out"></output></span>
+          <input id="voice-rate" type="range" min="0.7" max="1.6" step="0.05">
+        </label>
+        <label class="field" id="voice-pitch-field">
+          <span class="label">Tom <output id="voice-pitch-out"></output></span>
+          <input id="voice-pitch" type="range" min="0.6" max="1.4" step="0.05">
+        </label>
+        <p class="voice-note" id="voice-note"></p>
+        <div class="voice-actions">
+          <button class="btn" id="voice-test" type="button"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>Testar</button>
+          <button class="btn btn-ghost" id="voice-reset" type="button">Padrão</button>
+        </div>
+      </div>
       <p class="hint" id="voice-hint">Segure <kbd>Espaço</kbd> para falar · <kbd>Esc</kbd> interrompe</p>
     </main>
 

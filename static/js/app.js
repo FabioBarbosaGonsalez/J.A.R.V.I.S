@@ -2,13 +2,16 @@
 
 import { actionCard } from './actions.js';
 import { AI_TIMEOUT_MS, getJSON, postJSON } from './api.js';
+import { startBoot } from './boot.js';
 import { createCore } from './core.js';
 import { h } from './dom.js';
+import { startFx } from './fx.js';
 import { connectGoogle } from './google.js';
 import { loadAll, loadPanel, panelData, refreshGooglePanels, repaintTimeSensitive } from './panels.js';
 import { openPrivate, privateOpen } from './private.js';
 import { typeText } from './typewriter.js';
 import { createVoice } from './voice.js';
+import { setupVoicePanel } from './voicepanel.js';
 
 const STATE_LABELS = {
   idle: 'Em espera',
@@ -97,16 +100,25 @@ function scrollTranscript() {
 // Mantém a conversa rolada até o fim enquanto o texto é digitado
 new MutationObserver(scrollTranscript).observe(ui.transcript, { childList: true, subtree: true, characterData: true });
 
+/** Fala com o núcleo reagindo: volume real na voz local, palavras na voz do navegador. */
+function speakWithCore(text) {
+  voice.speak(text, {
+    onStart: () => {
+      setCoreState('speaking');
+      ui.core.ping();
+    },
+    onBoundary: () => ui.core.pulse(0.45),
+    onLevel: (value) => ui.core.audioLevel(value),
+    onEnd: () => setCoreState('idle'),
+  });
+}
+
 /** Mostra a resposta digitando e, se a voz estiver ligada, fala ao mesmo tempo. */
 function respond(text, target = addMessage('ai')) {
   const typing = typeText(target, text, { cps: 45 });
 
   if (speakEnabled && voice.canSpeak) {
-    voice.speak(text, {
-      onStart: () => setCoreState('speaking'),
-      onBoundary: () => ui.core.pulse(0.45),
-      onEnd: () => setCoreState('idle'),
-    });
+    speakWithCore(text);
     // Se nenhuma voz começar a falar (ex.: sem vozes pt-BR), não fica preso em "Processando"
     typing.then(() => {
       if (ui.core.state === 'thinking') setCoreState('idle');
@@ -224,6 +236,16 @@ window.addEventListener('blur', () => {
   if (pushToTalk) voice.stopListening();
 });
 
+// O núcleo também é um atalho: clique para falar (o botão do microfone continua sendo o acessível)
+const coreCanvas = $('#core');
+coreCanvas.addEventListener('pointerenter', () => ui.core.setHover(true));
+coreCanvas.addEventListener('pointerleave', () => ui.core.setHover(false));
+coreCanvas.addEventListener('click', () => {
+  ui.core.ping();
+  if (voice.listening) voice.stopListening();
+  else startListening(false);
+});
+
 ui.mic.addEventListener('click', () => {
   if (voice.listening) voice.stopListening();
   else startListening(false); // clique: para sozinho quando você fica em silêncio
@@ -249,10 +271,10 @@ ui.form.addEventListener('submit', (event) => {
 // --- Painéis ------------------------------------------------------------------
 
 /** `force`: pedido manual, ignora o cache do servidor. A automática usa o cache. */
-async function refreshAll({ force = false } = {}) {
+async function refreshAll({ force = false, onLoaded } = {}) {
   lastRefresh = Date.now();
   ui.refreshAll.classList.add('is-loading');
-  await loadAll({ force });
+  await loadAll({ force, onLoaded });
   ui.refreshAll.classList.remove('is-loading');
 }
 
@@ -269,11 +291,7 @@ document.addEventListener('click', (event) => {
       addMessage('system', 'Este navegador não tem síntese de voz.');
       return;
     }
-    voice.speak(briefing.text, {
-      onStart: () => setCoreState('speaking'),
-      onBoundary: () => ui.core.pulse(0.45),
-      onEnd: () => setCoreState('idle'),
-    });
+    speakWithCore(briefing.text);
   }
 });
 
@@ -307,10 +325,19 @@ function tickClock() {
 // --- Início -------------------------------------------------------------------
 
 async function init() {
+  // A abertura acompanha o carregamento real de cada sistema
+  const boot = startBoot([
+    ['calendar', 'Agenda'], ['email', 'E-mails'], ['canvas', 'Faculdade'], ['market', 'Mercado'], ['briefing', 'Briefing'],
+  ]);
+  startFx();
   tickClock();
   setInterval(tickClock, 1000);
   setInterval(repaintTimeSensitive, 60_000);
   updateVoiceToggle();
+  setupVoicePanel(voice, {
+    sample: () => `Olá${address ? `, ${address}` : ''}. ${assistantName} à sua disposição. Esta é a minha voz.`,
+    speak: speakWithCore,
+  });
 
   if (!voice.canListen) {
     ui.mic.disabled = true;
@@ -330,13 +357,18 @@ async function init() {
   } catch (err) {
     addMessage('system', err.message);
   }
+  boot.greet(assistantName, address);
 
-  await refreshAll();
+  // A saudação da conversa começa quando a abertura sai da frente
+  boot.done.then(() => {
+    ui.core.ping(); // o núcleo "liga"
+    const hint = voice.canListen ? 'Pergunte algo ou segure Espaço para falar.' : 'Pergunte algo pelo campo de texto.';
+    const toYou = address ? `, ${address}` : '';
+    typeText(addMessage('ai'), `Sistemas online. À sua disposição${toYou}. ${hint}`, { cps: 45 });
+  });
+
+  await refreshAll({ onLoaded: boot.loaded });
   scheduleRefresh();
-
-  const hint = voice.canListen ? 'Pergunte algo ou segure Espaço para falar.' : 'Pergunte algo pelo campo de texto.';
-  const toYou = address ? `, ${address}` : '';
-  typeText(addMessage('ai'), `Sistemas online. À sua disposição${toYou}. ${hint}`, { cps: 45 });
 }
 
 init();

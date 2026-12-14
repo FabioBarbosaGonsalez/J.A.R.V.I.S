@@ -12,6 +12,7 @@ import argparse
 import errno
 import json
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -21,6 +22,7 @@ import webbrowser
 import uvicorn
 from pydantic import ValidationError
 
+from app import __version__
 from app.config import HOST, PORTFOLIO_FILE, Settings, get_settings, secret
 from app.logs import setup_logging
 from app.private import MIN_KEY_LENGTH, key_problem
@@ -90,13 +92,48 @@ def port_in_use(port: int) -> bool:
     return False
 
 
-def assistant_running(port: int) -> bool:
-    """A porta ocupada é deste assistente, já aberto em outra janela?"""
+def running_version(port: int) -> str | None:
+    """Versão do assistente aberto nesta porta, ou None se não for ele."""
     try:
         with urllib.request.urlopen(f"http://{HOST}:{port}/api/status", timeout=2) as response:
-            return "assistant_name" in json.loads(response.read())
+            status = json.loads(response.read())
     except (OSError, ValueError):
+        return None
+    if not isinstance(status, dict) or "assistant_name" not in status:
+        return None
+    return str(status.get("version", "?"))
+
+
+def assistant_running(port: int) -> bool:
+    """A porta ocupada é deste assistente, já aberto em outra janela?"""
+    return running_version(port) is not None
+
+
+def listening_pid(port: int) -> int | None:
+    """Processo que escuta na porta (Windows: netstat)."""
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[1] == f"{HOST}:{port}" and parts[3].upper() in ("LISTENING", "ESCUTANDO"):
+            return int(parts[4])
+    return None
+
+
+def stop_server(port: int, timeout: float = 10) -> bool:
+    """Fecha o servidor do assistente que está nesta porta (versão anterior). True se a porta liberou."""
+    pid = listening_pid(port)
+    if pid is None:
         return False
+    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=15)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not port_in_use(port):
+            return True
+        time.sleep(0.3)
+    return False
 
 
 def open_when_ready(url: str, port: int, timeout: float = READY_TIMEOUT) -> threading.Thread:
@@ -134,14 +171,22 @@ def main(argv: list[str] | None = None) -> int:
 
     url = f"http://{HOST}:{settings.port}"
     if port_in_use(settings.port):
-        if assistant_running(settings.port):
+        version = running_version(settings.port)
+        if version is None:
+            print(f"A porta {settings.port} já está em uso por outro programa.", file=sys.stderr)
+            print("Feche esse programa ou escolha outra porta em PORT no .env.", file=sys.stderr)
+            return 1
+        if version == __version__:
             print(f"{settings.assistant_name} já está rodando em {url}.")
             if args.open:
                 webbrowser.open(url)
             return 0
-        print(f"A porta {settings.port} já está em uso por outro programa.", file=sys.stderr)
-        print("Feche esse programa ou escolha outra porta em PORT no .env.", file=sys.stderr)
-        return 1
+        # Aberto com um código anterior (ex.: iniciado antes de uma atualização): troca pelo atual
+        print(f"Está aberta uma versão anterior ({version}); reiniciando com a versão {__version__}...")
+        if not stop_server(settings.port):
+            print("Não consegui fechar a versão anterior. Feche a janela dela (ou rode "
+                  ".\\escuta.ps1 -PararServidor) e inicie de novo.", file=sys.stderr)
+            return 1
 
     setup_logging(settings)
     print(f"{settings.assistant_name} em {url}  (Ctrl+C para encerrar)")

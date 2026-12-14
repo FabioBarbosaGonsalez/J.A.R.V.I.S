@@ -5,8 +5,9 @@ import { AI_TIMEOUT_MS, getJSON, panelUrl } from './api.js';
 import { h, icon } from './dom.js';
 import { connectGoogle } from './google.js';
 import {
-  ago, brl, brl4, dayDiff, dayLabel, hoursUntil, pct, shortDate, time, timeLeft, trendClass, usd,
+  ago, brl, dayDiff, dayLabel, hoursUntil, pct, shortDate, time, timeLeft, trendClass, usd,
 } from './format.js';
+import { countUp } from './fx.js';
 import { typeText } from './typewriter.js';
 
 const DEADLINE_WINDOW_H = 7 * 24; // barra de prazo: 0% = 7 dias ou mais, 100% = vencendo
@@ -18,6 +19,7 @@ const TYPE_LABEL = {
 };
 
 const responses = {}; // última resposta de cada painel
+const lastData = {}; // dados já desenhados, para animar só o que mudou
 
 // --- Renderizadores ------------------------------------------------------
 
@@ -136,14 +138,16 @@ function renderCanvas(body, deliverables) {
 // quantidade, patrimônio ou resultado: a home não mostra quanto está investido.
 function renderMarket(body, market) {
   const fx = market.usd_brl;
+  // O número do dólar "conta" do valor anterior até o novo (ver countUp no fx.js)
+  const previous = body.querySelector('.big[data-count]')?.dataset.count;
   const dollar = fx
     ? h('div', { class: 'fx' },
       h('div', {},
         h('span', { class: 'label' }, 'Dólar comercial'),
-        h('strong', { class: 'big' }, brl4(fx.bid))),
+        h('strong', { class: 'big', 'data-count': fx.bid, 'data-from': previous ?? 0 }, brl(fx.bid))),
       h('div', { class: 'fx-side' },
         h('span', { class: `val ${trendClass(fx.pct_change)}` }, pct(fx.pct_change)),
-        h('small', {}, `mín ${brl4(fx.low)} · máx ${brl4(fx.high)}`),
+        h('small', {}, `mín ${brl(fx.low)} · máx ${brl(fx.high)}`),
         h('small', {}, `atualizado às ${time(new Date(fx.updated_at))}`)))
     : h('p', { class: 'empty' }, 'Cotação do dólar indisponível no momento.');
 
@@ -283,7 +287,20 @@ function paint(name) {
 
   if (res.status === 'ok') {
     const scroll = body.scrollTop; // redesenhar não pode jogar a rolagem para o topo
+    const signature = JSON.stringify(res.data);
+    const changed = lastData[name] !== signature;
+    lastData[name] = signature;
     cfg.render(body, res.data);
+    // Conteúdo novo entra em sequência; redesenhos iguais (ex.: a cada minuto) ficam quietos
+    if (changed && name !== 'briefing') {
+      body.classList.remove('is-fresh');
+      section.classList.remove('is-sweep');
+      void body.offsetWidth; // reinicia a animação
+      body.classList.add('is-fresh');
+      section.classList.add('is-sweep'); // faixa de luz: "dados recebidos"
+      setTimeout(() => section.classList.remove('is-sweep'), 1300);
+    }
+    countUp(body);
     body.querySelector(':scope > .panel-note')?.remove();
     if (res.message) body.prepend(h('p', { class: 'panel-note' }, icon('alert'), res.message));
     body.scrollTop = scroll;
@@ -322,11 +339,18 @@ export async function loadPanel(name, { force = false } = {}) {
   section.removeAttribute('aria-busy');
 }
 
-/** Carrega as fontes em paralelo e o briefing por último, para ele já usar os dados novos. */
-export async function loadAll({ force = false } = {}) {
+/**
+ * Carrega as fontes em paralelo e o briefing por último, para ele já usar os dados novos.
+ * `onLoaded(nome, status)` avisa cada painel pronto (a abertura acompanha por ele).
+ */
+export async function loadAll({ force = false, onLoaded } = {}) {
+  const load = async (name) => {
+    await loadPanel(name, { force });
+    onLoaded?.(name, responses[name]?.status ?? 'error');
+  };
   const sources = Object.keys(PANELS).filter((name) => name !== 'briefing');
-  await Promise.all(sources.map((name) => loadPanel(name, { force })));
-  await loadPanel('briefing');
+  await Promise.all(sources.map(load));
+  await load('briefing');
 }
 
 export function repaintTimeSensitive() {

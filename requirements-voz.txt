@@ -1,0 +1,2 @@
+# Voz local e offline (opcional): instale com .\voz.ps1 -Instalar
+piper-tts>=1.8
